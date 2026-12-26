@@ -44,11 +44,12 @@ DOF_NAMES = [
 ]
 
 #: Default ("as-built") values for each degree of freedom, matching the
-#: original values hard-coded in als531_shadow4.ipynb.
+#: values set in als531_shadow4.ipynb. A mono height of 1 mm would shift the
+#: beam by 1.9 mm, past the end of the hexapod mirror at grazing incidence.
 DEFAULT_DOF_VALUES = {
     "m1_rel_pitch_deg": -0.0001,
     "m1_bending_m": 2400,
-    "mono_height_m": 1e-3,
+    "mono_height_m": 0.0,
     "mono_angle_rel_angle_deg": 0.00,
     "hexapod_rel_x_m": 0.0,
     "hexapod_rel_y_m": 0.0,
@@ -57,6 +58,9 @@ DEFAULT_DOF_VALUES = {
     "hexapod_rel_Ry_deg": 0.0,
     "hexapod_rel_Rz_deg": 0.0,
 }
+
+#: Nominal grazing angle of the hexapod mirror, in radians.
+HEXAPOD_GRAZING = 0.010
 
 # ---------------------------------------------------------------------------
 # Simulated camera / detector geometry (mirrors the "Pilatus" camera used
@@ -348,7 +352,11 @@ def build_and_trace(dof_values: dict | None = None, nrays: int = 10_000, seed: i
         coating_roughness=0,
     )
     coordinates = ElementCoordinates(
-        p=1, q=0, angle_radial=0.7853981634, angle_azimuthal=0, angle_radial_out=0.7853981634
+        p=1,
+        q=0,
+        angle_radial=np.pi / 2 - HEXAPOD_GRAZING,
+        angle_azimuthal=0,
+        angle_radial_out=np.pi / 2 - HEXAPOD_GRAZING,
     )
     movements = S4BeamlineElementMovements(
         f_move=1,
