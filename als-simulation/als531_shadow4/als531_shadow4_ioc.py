@@ -136,12 +136,12 @@ class DOFGroup(PVGroup):
     mono_height_m = pvproperty(
         value=DEFAULT_DOF_VALUES["mono_height_m"],
         name="MONO_HEIGHT_M",
-        doc="DCM1 crystal height offset, in metres",
+        doc="Channel-cut mono height offset (both surfaces), in metres",
     )
     mono_angle_rel_angle_deg = pvproperty(
         value=DEFAULT_DOF_VALUES["mono_angle_rel_angle_deg"],
         name="MONO_ANGLE_REL_ANGLE_DEG",
-        doc="DCM1 crystal angle offset relative to Bragg angle, in degrees",
+        doc="Channel-cut mono pitch offset relative to Bragg angle, about the first surface, in degrees",
     )
     hexapod_rel_x_m = pvproperty(
         value=DEFAULT_DOF_VALUES["hexapod_rel_x_m"],
