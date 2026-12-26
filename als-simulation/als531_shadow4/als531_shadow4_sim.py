@@ -177,7 +177,7 @@ def build_and_trace(dof_values: dict | None = None, nrays: int = 10_000, seed: i
         offset_x=1e-09,
         offset_y=1e-09,
         offset_z=1e-09,
-        rotation_x=dofs["m1_rel_pitch_deg"],
+        rotation_x=np.deg2rad(dofs["m1_rel_pitch_deg"]),
         rotation_y=1.74533e-11,
         rotation_z=1.74533e-11,
     )
@@ -252,7 +252,7 @@ def build_and_trace(dof_values: dict | None = None, nrays: int = 10_000, seed: i
         offset_x=1e-09,
         offset_y=1e-09,
         offset_z=dofs["mono_height_m"],
-        rotation_x=dofs["mono_angle_rel_angle_deg"],
+        rotation_x=np.deg2rad(dofs["mono_angle_rel_angle_deg"]),
         rotation_y=1.74533e-11,
         rotation_z=1.74533e-11,
     )
@@ -355,9 +355,9 @@ def build_and_trace(dof_values: dict | None = None, nrays: int = 10_000, seed: i
         offset_x=dofs["hexapod_rel_x_m"],
         offset_y=dofs["hexapod_rel_y_m"],
         offset_z=dofs["hexapod_rel_z_m"],
-        rotation_x=dofs["hexapod_rel_Rx_deg"],
-        rotation_y=dofs["hexapod_rel_Ry_deg"],
-        rotation_z=dofs["hexapod_rel_Rz_deg"],
+        rotation_x=np.deg2rad(dofs["hexapod_rel_Rx_deg"]),
+        rotation_y=np.deg2rad(dofs["hexapod_rel_Ry_deg"]),
+        rotation_z=np.deg2rad(dofs["hexapod_rel_Rz_deg"]),
     )
     beamline_element = S4PlaneMirrorElement(
         optical_element=optical_element, coordinates=coordinates, movements=movements, input_beam=beam
