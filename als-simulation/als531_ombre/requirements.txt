@@ -1,0 +1,12 @@
+ombre @ git+https://github.com/dream-beam/ombre
+xraylib
+caproto>=1.3
+ophyd>=1.11
+bluesky>=1.16
+bluesky-adaptive[ax]>=1.0.1
+bluesky-tiled-plugins
+tiled[server]
+scipy
+matplotlib
+jupyter
+pytest
