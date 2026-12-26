@@ -393,7 +393,7 @@ def build_and_trace(dof_values: dict | None = None, nrays: int = 10_000, seed: i
         p=1,
         q=0,
         angle_radial=np.pi / 2 - HEXAPOD_GRAZING,
-        angle_azimuthal=0,
+        angle_azimuthal=np.pi,  # facing up: the frame is upside down after DCM2
         angle_radial_out=np.pi / 2 - HEXAPOD_GRAZING,
     )
     movements = S4BeamlineElementMovements(

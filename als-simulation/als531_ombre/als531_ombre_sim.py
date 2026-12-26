@@ -129,7 +129,8 @@ def trace(dofs: dict, beam):
     beam = _mirror(S4.S4PlaneMirrorElement, hexapod, beam, 1.0, HEXAPOD_GRAZING,
                    moves(offset_x=d["hexapod_rel_x_m"], offset_y=d["hexapod_rel_y_m"], offset_z=d["hexapod_rel_z_m"],
                          rotation_x=rad["hexapod_rel_Rx_deg"], rotation_y=rad["hexapod_rel_Ry_deg"],
-                         rotation_z=rad["hexapod_rel_Rz_deg"]))
+                         rotation_z=rad["hexapod_rel_Rz_deg"]),
+                   azimuthal=np.pi)                             # facing up: the frame is upside down after the mono
     return _slit(beam, 1.0, q=1.0)                              # camera
 
 
