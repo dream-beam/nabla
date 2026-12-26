@@ -44,11 +44,11 @@ DOF_NAMES = [
 ]
 
 #: Default ("as-built") values for each degree of freedom, matching the
-#: original values hard-coded in als531_shadow4.ipynb.
+#: values set in als531_shadow4.ipynb.
 DEFAULT_DOF_VALUES = {
     "m1_rel_pitch_deg": -0.0001,
     "m1_bending_m": 2400,
-    "mono_height_m": 1e-3,
+    "mono_height_m": 0.0,
     "mono_angle_rel_angle_deg": 0.00,
     "hexapod_rel_x_m": 0.0,
     "hexapod_rel_y_m": 0.0,
@@ -57,6 +57,15 @@ DEFAULT_DOF_VALUES = {
     "hexapod_rel_Ry_deg": 0.0,
     "hexapod_rel_Rz_deg": 0.0,
 }
+
+#: Nominal incidence angle on the monochromator crystals, from the normal, in
+#: radians: Si(111) at 8 keV.
+MONO_INCIDENCE = 1.321032031
+#: Distance between the two reflections of the monochromator, in metres.
+MONO_CRYSTAL_DISTANCE_M = 0.025
+
+#: Nominal grazing angle of the hexapod mirror, in radians.
+HEXAPOD_GRAZING = 0.010
 
 # ---------------------------------------------------------------------------
 # Simulated camera / detector geometry (mirrors the "Pilatus" camera used
@@ -75,6 +84,46 @@ CAMERA_MAGNIFICATION = 0.25
 #: Physical width/height of the field of view at the camera, in metres.
 CAMERA_X_M = CAMERA_NX * CAMERA_PIXEL_SIZE_M / CAMERA_MAGNIFICATION
 CAMERA_Y_M = CAMERA_NY * CAMERA_PIXEL_SIZE_M / CAMERA_MAGNIFICATION
+
+
+def channel_cut_movements(height_m: float, pitch_rad: float) -> tuple[dict, dict]:
+    """Movements of the two faces of the channel-cut monochromator.
+
+    Both faces belong to one crystal, so they move as a rigid body: it is
+    rotated about the centre of the first surface, then raised.
+
+    With parallel faces the exit direction never changes. The pitch raises the
+    exit beam by ``2 gap sin(theta) pitch`` (3 um per mrad), and the height
+    only moves the footprint along the faces.
+
+    Parameters
+    ----------
+    height_m:
+        Displacement perpendicular to the incoming beam, positive up.
+    pitch_rad:
+        Rotation about the first surface, with the sign of shadow4's
+        ``rotation_x``: positive lowers the downstream end.
+
+    Returns
+    -------
+    Keyword arguments of ``S4BeamlineElementMovements`` for the first and the
+    second crystal, each in its own nominal frame.
+    """
+    theta = np.pi / 2 - MONO_INCIDENCE
+    # In the frame of the first crystal: y along its surface, z along its normal.
+    height_y, height_z = height_m * np.sin(theta), height_m * np.cos(theta)
+    # Second surface centre, seen from the pivot, and how the rotation moves it.
+    y, z = MONO_CRYSTAL_DISTANCE_M * np.cos(theta), MONO_CRYSTAL_DISTANCE_M * np.sin(theta)
+    cos1, sin = np.cos(pitch_rad) - 1, np.sin(pitch_rad)
+    swing_y, swing_z = y * cos1 + z * sin, z * cos1 - y * sin
+    first = {"offset_y": height_y, "offset_z": height_z, "rotation_x": pitch_rad}
+    # The second crystal faces the first (azimuth of 180 deg): x and z are reversed.
+    second = {
+        "offset_y": height_y + swing_y,
+        "offset_z": -(height_z + swing_z),
+        "rotation_x": -pitch_rad,
+    }
+    return first, second
 
 
 def build_and_trace(dof_values: dict | None = None, nrays: int = 10_000, seed: int = 0) -> dict:
@@ -177,7 +226,7 @@ def build_and_trace(dof_values: dict | None = None, nrays: int = 10_000, seed: i
         offset_x=1e-09,
         offset_y=1e-09,
         offset_z=1e-09,
-        rotation_x=dofs["m1_rel_pitch_deg"],
+        rotation_x=np.deg2rad(dofs["m1_rel_pitch_deg"]),
         rotation_y=1.74533e-11,
         rotation_z=1.74533e-11,
     )
@@ -224,6 +273,11 @@ def build_and_trace(dof_values: dict | None = None, nrays: int = 10_000, seed: i
     beam, footprint = beamline_element.trace_beam()
     beamline.append_beamline_element(beamline_element)
 
+    # -- channel-cut monochromator: both surfaces move together ------------------
+    dcm1_movements, dcm2_movements = channel_cut_movements(
+        dofs["mono_height_m"], np.deg2rad(dofs["mono_angle_rel_angle_deg"])
+    )
+
     # -- dcm1 ------------------------------------------------
     optical_element = S4PlaneCrystal(
         name="DCM1",
@@ -245,17 +299,9 @@ def build_and_trace(dof_values: dict | None = None, nrays: int = 10_000, seed: i
         method_efields_management=0,  # 0=new in S4; 1=like in S3
     )
     coordinates = ElementCoordinates(
-        p=3, q=0, angle_radial=1.321032031, angle_azimuthal=0, angle_radial_out=1.321032031
+        p=3, q=0, angle_radial=MONO_INCIDENCE, angle_azimuthal=0, angle_radial_out=MONO_INCIDENCE
     )
-    movements = S4BeamlineElementMovements(
-        f_move=1,
-        offset_x=1e-09,
-        offset_y=1e-09,
-        offset_z=dofs["mono_height_m"],
-        rotation_x=dofs["mono_angle_rel_angle_deg"],
-        rotation_y=1.74533e-11,
-        rotation_z=1.74533e-11,
-    )
+    movements = S4BeamlineElementMovements(f_move=1, **dcm1_movements)
     beamline_element = S4PlaneCrystalElement(
         optical_element=optical_element, coordinates=coordinates, movements=movements, input_beam=beam
     )
@@ -283,17 +329,13 @@ def build_and_trace(dof_values: dict | None = None, nrays: int = 10_000, seed: i
         method_efields_management=0,
     )
     coordinates = ElementCoordinates(
-        p=0.025, q=0, angle_radial=1.321032031, angle_azimuthal=3.141592654, angle_radial_out=1.321032031
+        p=MONO_CRYSTAL_DISTANCE_M,
+        q=0,
+        angle_radial=MONO_INCIDENCE,
+        angle_azimuthal=3.141592654,
+        angle_radial_out=MONO_INCIDENCE,
     )
-    movements = S4BeamlineElementMovements(
-        f_move=1,
-        offset_x=1e-09,
-        offset_y=1e-09,
-        offset_z=1e-09,
-        rotation_x=1.74533e-11,
-        rotation_y=1.74533e-11,
-        rotation_z=1.74533e-11,
-    )
+    movements = S4BeamlineElementMovements(f_move=1, **dcm2_movements)
     beamline_element = S4PlaneCrystalElement(
         optical_element=optical_element, coordinates=coordinates, movements=movements, input_beam=beam
     )
@@ -348,16 +390,20 @@ def build_and_trace(dof_values: dict | None = None, nrays: int = 10_000, seed: i
         coating_roughness=0,
     )
     coordinates = ElementCoordinates(
-        p=1, q=0, angle_radial=0.7853981634, angle_azimuthal=0, angle_radial_out=0.7853981634
+        p=1,
+        q=0,
+        angle_radial=np.pi / 2 - HEXAPOD_GRAZING,
+        angle_azimuthal=0,
+        angle_radial_out=np.pi / 2 - HEXAPOD_GRAZING,
     )
     movements = S4BeamlineElementMovements(
         f_move=1,
         offset_x=dofs["hexapod_rel_x_m"],
         offset_y=dofs["hexapod_rel_y_m"],
         offset_z=dofs["hexapod_rel_z_m"],
-        rotation_x=dofs["hexapod_rel_Rx_deg"],
-        rotation_y=dofs["hexapod_rel_Ry_deg"],
-        rotation_z=dofs["hexapod_rel_Rz_deg"],
+        rotation_x=np.deg2rad(dofs["hexapod_rel_Rx_deg"]),
+        rotation_y=np.deg2rad(dofs["hexapod_rel_Ry_deg"]),
+        rotation_z=np.deg2rad(dofs["hexapod_rel_Rz_deg"]),
     )
     beamline_element = S4PlaneMirrorElement(
         optical_element=optical_element, coordinates=coordinates, movements=movements, input_beam=beam
