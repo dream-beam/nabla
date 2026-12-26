@@ -198,4 +198,21 @@ def test_gradient():
         s = sim.statistics(dict(zip(names, u)), beam)
         return s["power_density"] * (1 + s["center_x_mm"] + s["center_y_mm"])
     numeric = [(f(x + e) - f(x - e)) / (2 * h) for e, h in zip(np.diag(step), step)]
-    np.testing.assert_allclose(jax.grad(f)(x), numeric, rtol=1e-4)
+    # atol: the height of the channel cut has no effect, only numerical noise is left
+    np.testing.assert_allclose(jax.grad(f)(x), numeric, rtol=1e-4, atol=0.1)
+
+
+@pytest.mark.parametrize("height, pitch_deg", [(1e-3, 0.0), (0.0, 1e-4), (-2e-3, 2e-4)])
+def test_channel_cut(height, pitch_deg):
+    """The exit beam keeps its direction, and its height only depends on the pitch."""
+    beam = sim.source(2000)
+
+    def camera(**dofs):
+        b = sim.trace(dofs, beam)
+        seen = np.asarray(b.get_weights()) > 0
+        return [np.where(seen, b.get_column(i), np.nan) for i in (3, 6)]
+    (z0, slope0), (z, slope) = camera(), camera(mono_height_m=height, mono_angle_rel_angle_deg=pitch_deg)
+    gap = sim.MONO_CRYSTAL_DISTANCE_M * np.sin(sim.BRAGG)
+    exit_shift = 2 * gap * np.sin(sim.BRAGG) * np.deg2rad(pitch_deg)
+    np.testing.assert_allclose(np.nanmax(np.abs(slope - slope0)), 0, atol=1e-12)
+    np.testing.assert_allclose(np.abs(np.nanmean(z - z0)), exit_shift, atol=1e-11)

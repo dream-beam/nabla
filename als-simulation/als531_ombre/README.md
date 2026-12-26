@@ -27,6 +27,9 @@ pytest                                                      # starts its own IOC
   there is nothing to poll. `cam1:Done` still works: it is 0 from the write to the end of the last image requested.
 * **`*_DEG` are degrees.** They were used as radians. To repeat an old scan, multiply its values by 57.3. The default M1
   pitch is now 0 (it was -0.0001, that is 100 urad as it was used: no beam after the monochromator).
+* **`MONO_HEIGHT_M` and `MONO_ANGLE_REL_ANGLE_DEG` move the whole channel-cut crystal**, that rotates about its first
+  surface. They moved only the first crystal. The height does not move the exit beam, and its default is now 0.
+* **The hexapod mirror is at 10 mrad** (it was at 45 deg), and the camera faces the source.
 * **The statistics are PVs** (`Stats1:*`), calculated from the rays in the field of view and in mm. Their definition is not
   the one of the old notebook (pixels, threshold at 10 % of the maximum): the values cannot be compared.
 * `SIM:DOF_USED` gives the positions of the last image.

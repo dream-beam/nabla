@@ -1,13 +1,13 @@
 """
 Ray tracing model of ALS beamline 5.3.1, with ombre (differentiable shadow4).
 
-Same beamline as ``als531_shadow4_sim.py``: M1 toroid, slits, Si(111) double crystal monochromator, hexapod mirror and
+Same beamline as ``als531_shadow4_sim.py``: M1 toroid, slits, Si(111) channel-cut monochromator, hexapod mirror and
 camera, with the same ten degrees of freedom. It is used by the IOC (``als531_ombre_ioc.py``), and directly by the
 notebook for the gradients.
 
 Differences with ``als531_shadow4_sim.py``:
 
-* The ``*_deg`` degrees of freedom are in degrees. There they were given to shadow4 as if they were radians.
+* The ``*_deg`` degrees of freedom are in degrees. Before December 2026, that model used them as radians.
 * The rays of the source are generated once, and the ray tracing is compiled (first call: a few seconds).
 """
 from __future__ import annotations
@@ -23,7 +23,7 @@ import ombre as S4
 DEFAULT_DOF_VALUES = {
     "m1_rel_pitch_deg": 0.0,
     "m1_bending_m": 2400.0,
-    "mono_height_m": 1e-3,
+    "mono_height_m": 0.0,
     "mono_angle_rel_angle_deg": 0.0,
     "hexapod_rel_x_m": 0.0,
     "hexapod_rel_y_m": 0.0,
@@ -46,7 +46,8 @@ ENERGY_EV = 8000.0
 NRAYS = 20_000
 M1_GRAZING = 0.005              # rad
 BRAGG = np.pi / 2 - 1.321032031
-HEXAPOD_GRAZING = np.pi / 4
+MONO_CRYSTAL_DISTANCE_M = 0.025 # between the two reflections
+HEXAPOD_GRAZING = 0.010         # rad
 
 
 @functools.lru_cache(maxsize=4)
@@ -78,6 +79,26 @@ def _crystal():
                              thickness=0.001)
 
 
+def channel_cut_movements(height, pitch):
+    """
+    Movements of the two faces of the channel-cut monochromator: (first, second), each in its own frame.
+
+    Both faces belong to one crystal, that is rotated about the center of the first surface (pitch, in rad), then raised
+    (height, in m, perpendicular to the incoming beam). The exit direction does not change. The pitch raises the exit beam
+    by 2 gap sin(theta) pitch (3 um per mrad), and the height only moves the footprint along the faces.
+    """
+    # in the frame of the first crystal: y along its surface, z along its normal
+    height_y, height_z = height * np.sin(BRAGG), height * np.cos(BRAGG)
+    # center of the second surface, from the pivot, and how the rotation moves it
+    y, z = MONO_CRYSTAL_DISTANCE_M * np.cos(BRAGG), MONO_CRYSTAL_DISTANCE_M * np.sin(BRAGG)
+    cos1, sin = -2 * jnp.sin(pitch / 2) ** 2, jnp.sin(pitch)
+    swing_y, swing_z = y * cos1 + z * sin, z * cos1 - y * sin
+    first = dict(offset_y=height_y, offset_z=height_z, rotation_x=pitch)
+    # the second crystal faces the first (azimuth of 180 deg): x and z are reversed
+    second = dict(offset_y=height_y + swing_y, offset_z=-(height_z + swing_z), rotation_x=-pitch)
+    return first, second
+
+
 def trace(dofs: dict, beam):
     """
     Traces the beamline. Returns the beam at the camera, that can be differentiated.
@@ -97,9 +118,10 @@ def trace(dofs: dict, beam):
     beam = _slit(beam, 0.5, 0.5, 250e-6)                        # M1 slits
     beam = _slit(beam, 8.5, 5e-3, 5e-3)                         # differential pump slits
 
-    beam = _mirror(S4.S4PlaneCrystalElement, _crystal(), beam, 3.0, BRAGG,
-                   moves(offset_z=d["mono_height_m"], rotation_x=rad["mono_angle_rel_angle_deg"]))
-    beam = _mirror(S4.S4PlaneCrystalElement, _crystal(), beam, 0.025, BRAGG, azimuthal=np.pi)
+    first, second = channel_cut_movements(d["mono_height_m"], rad["mono_angle_rel_angle_deg"])
+    beam = _mirror(S4.S4PlaneCrystalElement, _crystal(), beam, 3.0, BRAGG, moves(**first))
+    beam = _mirror(S4.S4PlaneCrystalElement, _crystal(), beam, MONO_CRYSTAL_DISTANCE_M, BRAGG, moves(**second),
+                   azimuthal=np.pi)
     beam = _slit(beam, 0.075, 0.5, 5e-3)                        # white beam slits
     beam = _slit(beam, 0.5, 0.5, 0.5)                           # beam defining slits
 
